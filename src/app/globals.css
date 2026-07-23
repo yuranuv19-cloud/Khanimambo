@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  /* Mobile-first: most traffic is Android on 3G (brief section 10.1). Keep it plain. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  color: #1f2937;
+  background-color: #fafaf9;
+}
+
+/* Big enough tap targets for low-end touchscreens, applied via this class
+   instead of relying on padding utilities scattered across every page. */
+.tap-target {
+  min-height: 44px;
+  min-width: 44px;
+}

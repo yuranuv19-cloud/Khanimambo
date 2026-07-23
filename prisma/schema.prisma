@@ -1,0 +1,396 @@
+// Kanimambo Serviços — data model
+// Encodes the rules from the product brief directly, so the app can't drift from them:
+//  - reviews only allowed against a CompletedService marked done (section 8.1)
+//  - subscription payments confirmed manually by an admin at MVP (section 9.4)
+//  - verification is tiered, not all-or-nothing (section 6.2)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Geography & taxonomy ----------
+
+model City {
+  id           String   @id @default(cuid())
+  slug         String   @unique // "maputo", "matola", "beira"...
+  name         String
+  province     String
+  isLaunchCity Boolean  @default(false) // true only for cities we're actively recruiting pros in (Fase 1: Maputo + Matola)
+  createdAt    DateTime @default(now())
+
+  neighborhoods  Neighborhood[]
+  professionals  Professional[]
+  serviceRequests ServiceRequest[]
+}
+
+model Neighborhood {
+  id     String @id @default(cuid())
+  name   String
+  cityId String
+  city   City   @relation(fields: [cityId], references: [id])
+
+  @@unique([cityId, name])
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  slug      String   @unique // "electricista", "canalizador"...
+  name      String
+  isActive  Boolean  @default(true) // only active categories are shown in nav/search — keeps the site from looking empty
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  professionals    ProfessionalCategory[]
+  portfolioItems   PortfolioItem[]
+  serviceRequests  ServiceRequest[]
+}
+
+// ---------- Professionals ----------
+
+enum ProfessionalStatus {
+  PENDING     // registered, not yet approved by admin
+  TRIAL       // approved, inside the free trial window, visible in search
+  ACTIVE      // paying subscriber, visible in search
+  SUSPENDED   // hidden — bad reviews, unpaid, or flagged
+  REJECTED    // failed verification, never made it live
+}
+
+enum Language {
+  PORTUGUES
+  CHANGANA
+  RONGA
+  SENA
+  MACUA
+  NDAU
+  INGLES
+}
+
+model Professional {
+  id           String             @id @default(cuid())
+  slug         String             @unique // used in /profissional/[slug]
+  status       ProfessionalStatus @default(PENDING)
+
+  // Identification
+  fullName     String
+  businessName String?
+  photoUrl     String?
+  phone        String             @unique // login identity — E.164 format, e.g. +258840000000
+  whatsapp     String?            // defaults to phone if not set, handled in app layer
+  email        String?
+
+  // Private — verification only, never exposed on public profile
+  biNumber     String?
+  nuit         String?
+  alvaraUrl    String?
+
+  // Professional info
+  yearsExperience Int?
+  bio             String?  @db.VarChar(500)
+  certifications  String?
+  languages       Language[]
+
+  // Operational
+  cityId          String
+  city            City     @relation(fields: [cityId], references: [id])
+  zones           String[] // free-text neighborhoods/bairros within the city
+  travelRadiusKm  Int?
+  availableDays   String[] // ["seg","ter","qua","qui","sex","sab","dom"]
+  doesUrgentWork  Boolean  @default(false)
+  hasOwnTransport Boolean  @default(false)
+  hasOwnTools     Boolean  @default(false)
+  worksAlone      Boolean  @default(true)
+  teamSize        Int?
+
+  // Pricing (all optional — encourage but don't require)
+  visitFeeMzn   Int?
+  hourlyRateMzn Int?
+  dailyRateMzn  Int?
+  freeQuote     Boolean @default(false)
+
+  // Verification tiers (section 6.2) — each is a timestamp, null = not yet earned
+  phoneVerifiedAt     DateTime?
+  identityVerifiedAt  DateTime?
+  fullyVerifiedAt     DateTime? // BI + NUIT + 2 references checked by the team
+  // "Top avaliado" is NOT stored — it's computed on read (avg >= 4.5 with >= 10 reviews),
+  // so it never goes stale if reviews are edited or removed.
+
+  trialEndsAt DateTime? // registration + 60 days per the launch decision
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  categories       ProfessionalCategory[]
+  portfolioItems   PortfolioItem[]
+  completedServices CompletedService[]
+  reviews          Review[]
+  reviewResponses  ReviewResponse[]
+  subscriptions    Subscription[]
+  requestResponses ServiceRequestResponse[]
+  directContactRequests ServiceRequest[] @relation("DirectContactRequests")
+  favoritedBy      Favorite[]
+  otpCodes         OtpCode[]
+
+  @@index([status])
+  @@index([cityId])
+}
+
+model ProfessionalCategory {
+  id             String       @id @default(cuid())
+  professionalId String
+  categoryId     String
+  isPrimary      Boolean      @default(false)
+
+  professional Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  category     Category     @relation(fields: [categoryId], references: [id])
+
+  @@unique([professionalId, categoryId])
+}
+
+// "Trabalhos que já fiz" — the trust-builder before reviews exist (section 6.1)
+model PortfolioItem {
+  id             String   @id @default(cuid())
+  professionalId String
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  categoryId     String?
+  category       Category?    @relation(fields: [categoryId], references: [id])
+
+  title       String
+  photos      String[] // Cloudinary URLs, before/after
+  zone        String?
+  monthYear   String?  // e.g. "2026-03" — stored as text, precision doesn't matter here
+  description String?
+  approxValueMzn Int?
+
+  createdAt DateTime @default(now())
+}
+
+// ---------- Clients (lightweight accounts) ----------
+
+model Client {
+  id        String   @id @default(cuid())
+  phone     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+
+  favorites         Favorite[]
+  serviceRequests   ServiceRequest[]
+  completedServices CompletedService[]
+  reviews           Review[]
+  otpCodes          OtpCode[]
+}
+
+model Favorite {
+  id             String       @id @default(cuid())
+  clientId       String
+  client         Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  professionalId String
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@unique([clientId, professionalId])
+}
+
+// ---------- Pedido de orçamento (quote request flow, section 7.2) ----------
+
+enum Urgency {
+  NORMAL
+  URGENTE
+}
+
+enum ServiceRequestStatus {
+  OPEN
+  MATCHED  // at least one professional responded
+  CLOSED
+}
+
+model ServiceRequest {
+  id          String   @id @default(cuid())
+  clientId    String?
+  client      Client?  @relation(fields: [clientId], references: [id])
+  // clientPhone kept even without an account — quote requests shouldn't require login friction
+  clientPhone String
+  clientName  String?
+
+  categoryId  String
+  category    Category @relation(fields: [categoryId], references: [id])
+  cityId      String
+  city        City     @relation(fields: [cityId], references: [id])
+  zone        String?
+
+  description String
+  photos      String[]
+  urgency     Urgency  @default(NORMAL)
+  status      ServiceRequestStatus @default(OPEN)
+
+  // Set when this request came from "Ver contacto" on a single professional's
+  // profile (section 7.1 flow) rather than a broadcast quote request (section 7.2).
+  // Per the launch decision (brief section 17 Q4), a professional's phone/WhatsApp
+  // is never shown on the public profile until the client submits this — so every
+  // direct contact is captured as a lead, same as broadcast requests.
+  directProfessionalId String?
+  directProfessional   Professional? @relation("DirectContactRequests", fields: [directProfessionalId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  responses        ServiceRequestResponse[]
+  completedService CompletedService?
+}
+
+model ServiceRequestResponse {
+  id               String         @id @default(cuid())
+  serviceRequestId String
+  serviceRequest   ServiceRequest @relation(fields: [serviceRequestId], references: [id], onDelete: Cascade)
+  professionalId   String
+  professional     Professional   @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  message    String?
+  priceQuote Int?
+  createdAt  DateTime @default(now())
+
+  @@unique([serviceRequestId, professionalId]) // one proposal per professional per request
+}
+
+// ---------- Reviews — gated on a completed, confirmed service ----------
+
+// A CompletedService is the gate: reviews can only be created against one of these.
+// This is what section 8.1 means by "só se pode avaliar depois de um serviço registado e marcado como concluído".
+enum CompletedServiceSource {
+  VIA_ORCAMENTO   // came from a matched ServiceRequest
+  VIA_PERFIL      // client marked a direct WhatsApp/call contact as completed
+  REFERENCIA      // professional-imported past client — clearly unverified, see Review.isReference
+}
+
+model CompletedService {
+  id               String                 @id @default(cuid())
+  professionalId   String
+  professional     Professional           @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  clientId         String?
+  client           Client?                @relation(fields: [clientId], references: [id])
+  clientPhone      String
+  categoryId       String?
+  source           CompletedServiceSource
+  completedAt      DateTime               @default(now())
+  reviewReminderSentAt DateTime? // WhatsApp reminder sent 24h after completion (section 8.2)
+
+  // Traces back to the request that led here, and doubles as the guard against
+  // marking the same request "done" twice — see the @@unique below.
+  serviceRequestId String?         @unique
+  serviceRequest   ServiceRequest? @relation(fields: [serviceRequestId], references: [id])
+
+  review Review?
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  FLAGGED    // reported, awaiting moderation
+  REMOVED    // moderated away — never hard-deleted, kept for audit
+}
+
+model Review {
+  id                 String            @id @default(cuid())
+  completedServiceId String            @unique
+  completedService   CompletedService  @relation(fields: [completedServiceId], references: [id])
+  professionalId     String
+  professional       Professional      @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  clientId           String?
+  client             Client?           @relation(fields: [clientId], references: [id])
+
+  overallRating       Int // 1-5
+  qualityRating        Int?
+  punctualityRating    Int?
+  priceRating           Int?
+  communicationRating   Int?
+  cleanlinessRating     Int?
+
+  comment String?
+  photos  String[]
+
+  isReference Boolean      @default(false) // imported past client — shown separately, not counted in the "real" average
+  status      ReviewStatus @default(PUBLISHED)
+
+  createdAt DateTime @default(now())
+
+  response ReviewResponse?
+}
+
+// Professional's one allowed public reply per review (section 8.1: "uma vez a cada avaliação")
+model ReviewResponse {
+  id             String       @id @default(cuid())
+  reviewId       String       @unique
+  review         Review       @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  professionalId String
+  professional   Professional @relation(fields: [professionalId], references: [id])
+  message        String
+  createdAt      DateTime     @default(now())
+}
+
+// ---------- Subscriptions & manual payment confirmation (section 9.4) ----------
+
+enum SubscriptionPlan {
+  TRIAL
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+  FEATURED_ADDON
+  TEAM
+}
+
+enum PaymentMethod {
+  MPESA
+  EMOLA
+  MKESH
+  BANK_TRANSFER
+  CASH_DEPOSIT
+  CARD
+}
+
+enum SubscriptionStatus {
+  PENDING_CONFIRMATION // proof submitted, waiting for admin to confirm in backoffice
+  CONFIRMED
+  EXPIRED
+  REJECTED             // proof didn't check out
+}
+
+model Subscription {
+  id             String              @id @default(cuid())
+  professionalId String
+  professional   Professional        @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  plan          SubscriptionPlan
+  amountMzn     Int
+  paymentMethod PaymentMethod
+  proofUrl      String?             // screenshot of M-Pesa/e-Mola confirmation, uploaded by the professional
+  status        SubscriptionStatus  @default(PENDING_CONFIRMATION)
+
+  periodStart DateTime?
+  periodEnd   DateTime?
+
+  confirmedByAdminPhone String?
+  confirmedAt           DateTime?
+
+  createdAt DateTime @default(now())
+}
+
+// ---------- Auth: phone + SMS OTP, no passwords ----------
+
+model OtpCode {
+  id             String        @id @default(cuid())
+  phone          String
+  code           String        // 6 digits, hashed in application code before storing — never store plaintext
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  attempts       Int           @default(0)
+  createdAt      DateTime      @default(now())
+
+  professionalId String?
+  professional   Professional? @relation(fields: [professionalId], references: [id])
+  clientId       String?
+  client         Client?       @relation(fields: [clientId], references: [id])
+
+  @@index([phone, expiresAt])
+}
