@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { ProfessionalCard } from "@/components/ProfessionalCard";
-import { computeWeightedAverage } from "@/lib/ratings";
+import { computeWeightedAverage, isFeatured } from "@/lib/ratings";
 
 // This is the page the brief specifically calls out for SEO (section 5.1:
 // "/servicos/electricista/maputo — Categoria + cidade (importante para SEO)").
@@ -45,18 +45,22 @@ export default async function CategoryCityPage({
       status: { in: ["ACTIVE", "TRIAL"] },
       categories: { some: { categoryId: category.id } },
     },
-    include: { city: true, reviews: true },
+    include: { city: true, reviews: true, subscriptions: true },
   });
 
   const ranked = professionals
     .map((p) => {
       const { average, count } = computeWeightedAverage(p.reviews);
-      return { ...p, ratingAverage: average, ratingCount: count };
+      return { ...p, ratingAverage: average, ratingCount: count, featured: isFeatured(p.subscriptions) };
     })
-    // Section 7.1: "ordenada por avaliação, proximidade e taxa de resposta".
-    // Proximity/response-rate signals aren't tracked yet (need request-response
-    // timestamps first) — rating is the only ranking signal until then.
-    .sort((a, b) => (b.ratingAverage ?? 0) - (a.ratingAverage ?? 0));
+    // Section 7.1: "ordenada por avaliação, proximidade e taxa de resposta" —
+    // plus section 9.2's paid "Destaque" add-on, which outranks both within its
+    // active period. Proximity/response-rate aren't tracked yet (need
+    // request-response timestamps first), so rating is the tiebreaker until then.
+    .sort((a, b) => {
+      if (a.featured !== b.featured) return a.featured ? -1 : 1;
+      return (b.ratingAverage ?? 0) - (a.ratingAverage ?? 0);
+    });
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
@@ -93,6 +97,7 @@ export default async function CategoryCityPage({
                 phoneVerifiedAt: p.phoneVerifiedAt,
                 identityVerifiedAt: p.identityVerifiedAt,
                 fullyVerifiedAt: p.fullyVerifiedAt,
+                featured: p.featured,
               }}
             />
           ))}

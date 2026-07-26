@@ -50,8 +50,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       },
     }),
     // FEATURED_ADDON is a paid add-on, not a base plan — it shouldn't flip a
-    // TEAM/ANNUAL professional's status. TODO(fase 2): track addon separately
-    // once "Destaque" ranking actually reads from it.
+    // TEAM/ANNUAL professional's status. It boosts search ranking instead,
+    // read live from periodEnd in src/lib/ratings.ts (isFeatured).
     ...(subscription.plan === "FEATURED_ADDON"
       ? []
       : [db.professional.update({ where: { id: subscription.professionalId }, data: { status: "ACTIVE" } })]),

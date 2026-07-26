@@ -82,8 +82,11 @@ until a real SMS provider is wired up (see "What's stubbed" below).
   fraud check (brief section 8.1)
 - Weighted, time-decayed rating average and computed verification badges
   (never stored/stale — see `src/lib/ratings.ts`)
+- "Destaque" paid add-on (brief section 9.2) boosts a professional to the top
+  of `/servicos/[categoria]/[cidade]` while its confirmed period is active,
+  with a visible badge on the card — see `isFeatured()` in `src/lib/ratings.ts`
 - Image upload via Cloudinary (auto WebP/compression for 3G users)
-- Mobile-first Tailwind UI, 44px minimum tap targets, PWA manifest
+- Mobile-first Tailwind UI, 44px minimum tap targets, PWA manifest with real icons
 
 ## What's stubbed / explicitly deferred to Fase 2
 
@@ -95,13 +98,11 @@ until a real SMS provider is wired up (see "What's stubbed" below).
 - **M-Pesa/e-Mola API integration.** Payments are confirmed manually in
   `/admin/subscricoes` by design (brief section 9.4) — this is correct for MVP,
   not a shortcut to fix later unless volume grows past ~200 subscribers.
-- **"Destaque" (featured) ranking** doesn't yet change search order — the
-  subscription type is recorded but not read anywhere yet.
 - **Legal pages** (`/termos`, `/privacidade`) are clearly-marked drafts — brief
   section 15 requires a lawyer's review before launch, don't skip that.
-- **App icons.** `public/manifest.json` references `/icon-192.png` and
-  `/icon-512.png` that don't exist yet — add real PNGs before treating the PWA
-  install prompt as ready.
+- **App icons are placeholders.** `scripts/generate-icons.js` produced a plain
+  brand-color circle mark so the PWA manifest doesn't 404 — swap
+  `public/icon-192.png` / `icon-512.png` for a real logo before launch.
 
 ## Known npm audit findings (checked, not ignored)
 

@@ -31,6 +31,22 @@ export function computeWeightedAverage(reviews: ReviewForRating[], now: Date = n
   return { average: weightedSum / weightTotal, count: eligible.length };
 }
 
+export type SubscriptionForFeatured = {
+  plan: string;
+  status: string;
+  periodEnd: Date | null;
+};
+
+// Section 9.2: "Destaque +500 MZN/mês — Aparece no topo da categoria e da cidade."
+// A confirmed FEATURED_ADDON subscription boosts ranking only while its paid
+// period is still active — checked live from periodEnd rather than a stored
+// boolean, so it can't stay "featured" after the add-on lapses without a cron job.
+export function isFeatured(subscriptions: SubscriptionForFeatured[], now: Date = new Date()): boolean {
+  return subscriptions.some(
+    (s) => s.plan === "FEATURED_ADDON" && s.status === "CONFIRMED" && s.periodEnd !== null && s.periodEnd > now
+  );
+}
+
 export type VerificationBadges = {
   contactoConfirmado: boolean;
   identidadeVerificada: boolean;

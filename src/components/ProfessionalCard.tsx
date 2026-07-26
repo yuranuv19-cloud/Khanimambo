@@ -17,6 +17,7 @@ export type ProfessionalCardData = {
   phoneVerifiedAt: Date | null;
   identityVerifiedAt: Date | null;
   fullyVerifiedAt: Date | null;
+  featured?: boolean;
 };
 
 // Deliberately does NOT render phone/WhatsApp — contact is gated behind the
@@ -27,7 +28,11 @@ export function ProfessionalCard({ professional }: { professional: ProfessionalC
   return (
     <Link
       href={`/profissional/${professional.slug}`}
-      className="flex gap-4 rounded-xl border border-gray-200 bg-white p-4 hover:border-brand-300 hover:shadow-sm"
+      className={`flex gap-4 rounded-xl border bg-white p-4 hover:shadow-sm ${
+        professional.featured
+          ? "border-brand-300 ring-1 ring-brand-200"
+          : "border-gray-200 hover:border-brand-300"
+      }`}
     >
       <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-full bg-gray-100">
         {professional.photoUrl ? (
@@ -40,6 +45,11 @@ export function ProfessionalCard({ professional }: { professional: ProfessionalC
       </div>
 
       <div className="min-w-0 flex-1">
+        {professional.featured && (
+          <span className="mb-1 inline-block rounded-full bg-brand-500 px-2 py-0.5 text-xs font-semibold text-white">
+            Destaque
+          </span>
+        )}
         <h3 className="truncate font-semibold text-gray-900">
           {professional.businessName || professional.fullName}
         </h3>
