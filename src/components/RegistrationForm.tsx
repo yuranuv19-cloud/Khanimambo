@@ -29,7 +29,7 @@ export function RegistrationForm({
     setError(null);
 
     if (!normalizePhoneClient(phone)) {
-      setError("Introduza um número moçambicano válido (ex: 84 123 4567).");
+      setError("Número inválido (ex: 84 123 4567, ou +indicativo para outros países).");
       return;
     }
 

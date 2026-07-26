@@ -27,22 +27,35 @@ export type SessionPayload = {
 // ---------- Phone normalization ----------
 
 // Accepts local Mozambican formats (82/83/84/85/86/87 xxxxxxx, with or without
-// leading 0 or +258) and returns E.164. Rejects anything that clearly isn't a
-// Mozambican mobile number rather than guessing.
+// leading 0 or +258) and returns E.164, validated strictly since this is the
+// primary case and ambiguous bare digits should never silently guess wrong.
+//
+// Also accepts any other country's number, but ONLY when typed with an
+// explicit "+" — diaspora clients (brief section 3: "Moçambicanos na
+// diáspora... resolvem problemas de casas da família à distância") and an
+// admin based outside Mozambique both need this. A bare, no-"+" number stays
+// Mozambique-only: there's no country code to disambiguate it otherwise.
 export function normalizePhone(raw: string): string | null {
-  const digits = raw.replace(/[^\d]/g, "");
-  let national: string | null = null;
+  const trimmed = raw.trim();
+  const digits = trimmed.replace(/[^\d]/g, "");
 
+  let mzNational: string | null = null;
   if (digits.startsWith("258") && digits.length === 12) {
-    national = digits.slice(3);
+    mzNational = digits.slice(3);
   } else if (digits.startsWith("0") && digits.length === 10) {
-    national = digits.slice(1);
+    mzNational = digits.slice(1);
   } else if (digits.length === 9) {
-    national = digits;
+    mzNational = digits;
+  }
+  if (mzNational && /^8[2-7]\d{7}$/.test(mzNational)) {
+    return `+258${mzNational}`;
   }
 
-  if (!national || !/^8[2-7]\d{7}$/.test(national)) return null;
-  return `+258${national}`;
+  if (trimmed.startsWith("+") && /^\d{8,15}$/.test(digits)) {
+    return `+${digits}`;
+  }
+
+  return null;
 }
 
 // ---------- OTP ----------

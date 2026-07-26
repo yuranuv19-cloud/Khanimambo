@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
 
   const phone = normalizePhone(parsed.data.phone);
   if (!phone) {
-    return NextResponse.json({ error: "Introduza um número moçambicano válido." }, { status: 400 });
+    return NextResponse.json({ error: "Número inválido. Use um número moçambicano ou, para outros países, inclua o +indicativo." }, { status: 400 });
   }
 
   const last = lastRequestAt.get(phone);
