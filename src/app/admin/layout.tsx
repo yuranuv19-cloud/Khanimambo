@@ -4,6 +4,7 @@ import { getSession, isAdminSession } from "@/lib/auth";
 
 const NAV = [
   { href: "/admin", label: "Resumo" },
+  { href: "/admin/dashboard", label: "Indicadores" },
   { href: "/admin/profissionais", label: "Profissionais" },
   { href: "/admin/subscricoes", label: "Subscrições" },
   { href: "/admin/avaliacoes", label: "Avaliações" },
