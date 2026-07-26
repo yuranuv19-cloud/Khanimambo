@@ -24,9 +24,17 @@ export function Footer() {
             <Link href="/privacidade" className="hover:text-brand-600">Privacidade</Link>
           </div>
         </div>
-        <p className="mt-6 text-xs text-gray-400">
-          © {new Date().getFullYear()} Kanimambo Serviços. Ligamos clientes e profissionais —
-          não somos parte no contrato de prestação de serviços.
+        <p className="mt-6 flex items-center justify-between text-xs text-gray-400">
+          <span>
+            © {new Date().getFullYear()} Kanimambo Serviços. Ligamos clientes e profissionais —
+            não somos parte no contrato de prestação de serviços.
+          </span>
+          {/* Always visible, not just to an already-logged-in admin — /admin itself
+              redirects to /registar-profissional for anyone whose phone doesn't
+              match ADMIN_PHONE, so this is a safe, permanent entry point. */}
+          <Link href="/admin" className="shrink-0 pl-4 text-gray-300 hover:text-gray-500">
+            Admin
+          </Link>
         </p>
       </div>
     </footer>
